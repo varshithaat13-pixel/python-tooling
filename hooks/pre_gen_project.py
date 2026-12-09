@@ -3,23 +3,25 @@
 import sys
 import urllib.error
 import urllib.request
+from http import HTTPStatus
 
 EXIT_SUCCESS = 0
-_PYPI_JSON_URL = "https://pypi.org/pypi/{package_name}/json"
+_PYPI_JSON_URL = "https://pypi.org/pypi/{distribution_name}/json"
 _TIMEOUT_SECONDS = 3.0
-_HTTP_OK = 200
-_HTTP_NOT_FOUND = 404
 
 
 def is_name_taken_on_pypi(
-    package_name: str,
+    distribution_name: str,
     timeout: float = _TIMEOUT_SECONDS,
 ) -> bool | None:
     """
-    Check whether a package name is already registered on PyPI.
+    Check whether a distribution name is already registered on PyPI.
 
     Args:
-        package_name: The package name to look up.
+        distribution_name: The PyPI distribution name to look up (this is
+            the published package name, i.e. the ``name`` field in
+            ``pyproject.toml``, which comes from ``project_slug`` for
+            this template, not the importable ``package_name``).
         timeout: How long to wait for a response, in seconds.
 
     Returns:
@@ -28,24 +30,25 @@ def is_name_taken_on_pypi(
         (for example, there is no internet connection).
 
     """
-    url = _PYPI_JSON_URL.format(package_name=package_name)
+    url = _PYPI_JSON_URL.format(distribution_name=distribution_name)
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
-            return response.status == _HTTP_OK
+            return response.status == HTTPStatus.OK
     except urllib.error.HTTPError as error:
-        if error.code == _HTTP_NOT_FOUND:
+        if error.code == HTTPStatus.NOT_FOUND:
             return False
         return None
     except (urllib.error.URLError, TimeoutError, OSError):
         return None
 
 
-def main(package_name: str) -> int:
+def main(distribution_name: str) -> int:
     """
-    Warn if the chosen package name is already taken on PyPI.
+    Warn if the chosen distribution name is already taken on PyPI.
 
     Args:
-        package_name: The package name chosen for the new project.
+        distribution_name: The PyPI distribution name chosen for the new
+            project (``project_slug`` for this template).
 
     Returns:
         Always exit success: this check is advisory only and must never
@@ -54,22 +57,22 @@ def main(package_name: str) -> int:
         existing project).
 
     """
-    taken = is_name_taken_on_pypi(package_name)
+    taken = is_name_taken_on_pypi(distribution_name)
     if taken:
         print(
-            f"\nWarning: a package named '{package_name}' already exists "
-            f"on PyPI (https://pypi.org/project/{package_name}/).\n"
-            "You can still continue, but you may want to choose a "
-            "different package_name before publishing.\n",
+            f"\nWarning: a package named '{distribution_name}' already "
+            f"exists on PyPI (https://pypi.org/project/{distribution_name}/)."
+            "\nYou can still continue, but you may want to choose a "
+            "different project_slug before publishing.\n",
         )
     elif taken is None:
         print(
-            f"\nCould not check PyPI for '{package_name}' (no internet "
-            "connection?). Skipping the package name availability "
-            "check.\n",
+            f"\nCould not check PyPI for '{distribution_name}' (no "
+            "internet connection?). Skipping the package name "
+            "availability check.\n",
         )
     return EXIT_SUCCESS
 
 
 if __name__ == "__main__":
-    sys.exit(main("{{ cookiecutter.package_name }}"))
+    sys.exit(main("{{ cookiecutter.project_slug }}"))

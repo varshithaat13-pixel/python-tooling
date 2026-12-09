@@ -8,7 +8,8 @@ from types import ModuleType
 import pytest
 
 
-def _load_hook_module() -> ModuleType:
+@pytest.fixture
+def hook() -> ModuleType:
     """Import hooks/pre_gen_project.py directly, bypassing cookiecutter."""
     hook_path = pathlib.Path(__file__).parent.parent / "hooks" / "pre_gen_project.py"
     spec = importlib.util.spec_from_file_location("pre_gen_project", hook_path)
@@ -17,12 +18,6 @@ def _load_hook_module() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-@pytest.fixture
-def hook() -> ModuleType:
-    """Provide the pre_gen_project hook module for direct unit testing."""
-    return _load_hook_module()
 
 
 def test_is_name_taken_true_when_pypi_returns_200(
@@ -112,6 +107,7 @@ def test_main_notes_unknown_status_when_unreachable(
 
 
 def test_cookiecutter_warns_for_a_known_taken_name(
+    hook: ModuleType,
     default_config_with: typing.Callable,
     generate_package: typing.Callable,
 ) -> None:
@@ -119,13 +115,21 @@ def test_cookiecutter_warns_for_a_known_taken_name(
     End-to-end: generating a project named after a popular PyPI package warns.
 
     This exercises the real hook as cookiecutter runs it (including the
-    Jinja substitution of ``{{ cookiecutter.package_name }}``), using the
-    well-established ``requests`` package as a name guaranteed to be
-    taken. Requires network access, matching this template's existing
-    end-to-end tests (which already require a working `git`).
+    Jinja substitution of ``{{ cookiecutter.project_slug }}``), using the
+    well-established ``requests`` distribution name as one guaranteed to
+    be taken.
+
+    This is skipped, rather than failed, if PyPI cannot be reached from
+    this environment: the hook explicitly supports PyPI being
+    unavailable (see the unit tests above, which cover that path without
+    a real network call), and a CI runner without network access should
+    not see this as a broken build.
     """
+    if hook.is_name_taken_on_pypi("requests") is None:
+        pytest.skip("PyPI is not reachable from this environment")
+
     config = default_config_with(
-        initialise_git_repository="False", package_name="requests"
+        initialise_git_repository="False", project_slug="requests"
     )
     result, _test_project_dir = generate_package(config=config)
 
